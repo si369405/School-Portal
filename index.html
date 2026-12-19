@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>স্কুল পোর্টাল</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff6ea;--card:#fff;--ink:#2b2b3a;--mute:#76768a;--pri:#ff6b4a;--ok:#2e9e6b;--bad:#d64545;--line:#f3e4cc;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1e1c26;--card:#2a2735;--ink:#f2f0f8;--mute:#a7a3b8;--line:#3d3950}}
+:root[data-theme="dark"]{--bg:#1e1c26;--card:#2a2735;--ink:#f2f0f8;--mute:#a7a3b8;--line:#3d3950}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Noto Sans Bengali","Kalpurush",sans-serif;font-size:16px}
+header{background:linear-gradient(135deg,#ff8a3d,#ff4f8b);color:#fff;padding:18px 16px 20px;border-radius:0 0 24px 24px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;font-size:20px;font-weight:700}
+#role{cursor:pointer;font-size:12px;background:rgba(255,255,255,.25);padding:4px 10px;border-radius:12px}
+nav{display:flex;gap:8px;padding:0 12px 10px;overflow-x:auto}
+nav button{flex:none;min-width:66px;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit;font-size:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 10px;border-radius:14px}
+nav button span{font-size:20px}nav button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+main{padding:0 12px 40px;max-width:640px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--pri);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:8px;justify-content:space-between}
+input,textarea,select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;margin-bottom:8px}
+.row input,.row select{margin:0}input.n{width:84px;text-align:center}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit}
+.sm{padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;flex:none}
+.p{background:var(--ok);color:#fff;border-color:var(--ok)}.a{background:var(--bad);color:#fff;border-color:var(--bad)}
+.mute{color:var(--mute);font-size:13px}.ban{background:#ffe9a8;color:#5a4300;border-radius:12px;padding:10px;margin-bottom:10px}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px}.chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 14px;border-radius:20px;font:inherit}
+.chip.on{background:var(--ok);color:#fff;border-color:var(--ok)}h3{margin:14px 0 8px}
+</style>
+</head>
+<body>
+<header><span>🧸 স্কুল পোর্টাল</span><span id="role"></span></header>
+<nav id="nav"></nav>
+<main id="app">লোড হচ্ছে…</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,doc,collection,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// ====== এখানে আপনার Firebase তথ্য বসান (গাইডের ধাপ ৬) ======
+const firebaseConfig={
+  apiKey:"আপনার-apiKey",
+  authDomain:"আপনার-প্রজেক্ট.firebaseapp.com",
+  projectId:"আপনার-প্রজেক্ট",
+  appId:"আপনার-appId"
+};
+// অ্যাডমিনের ইমেইল (firestore.rules ফাইলেও একই ইমেইল দিতে হবে)
+const ADMIN_EMAIL="admin@example.com";
+// =============================================================
+const app=initializeApp(firebaseConfig),auth=getAuth(app),fdb=getFirestore(app);
+const TABS=[["ntc","📢","নোটিশ"],["cls","🏫","ক্লাস"],["att","✅","হাজিরা"],["exm","📝","পরীক্ষা"],["rep","📊","রিপোর্ট"],["tch","👩‍🏫","শিক্ষক"],["rtn","🕒","রুটিন"],["hol","🎉","ছুটি"]];
+const DAYS=["শনি","রবি","সোম","মঙ্গল","বুধ","বৃহস্পতি","শুক্র"];
+const byName=(a,b)=>a.name.localeCompare(b.name,"bn"),byTs=(a,b)=>b.ts-a.ts;
+const SORT={classes:(a,b)=>a.ts-b.ts,students:byName,teachers:byName,notices:byTs,exams:byTs,marks:()=>0,att:()=>0,routine:(a,b)=>a.di-b.di||(a.time||"").localeCompare(b.time||""),holidays:(a,b)=>a.date.localeCompare(b.date)};
+const D={};Object.keys(SORT).forEach(k=>D[k]=[]);
+let tab="ntc",db=null,admin=false,cur="",open=null,rid="",AM={},MM={},day=new Date().toLocaleDateString("sv"),month=day.slice(0,7);
+const $=s=>document.querySelector(s);
+const el=(t,p={},...k)=>{const e=document.createElement(t);for(const a in p){if(a==="on")for(const ev in p.on)e.addEventListener(ev,p.on[ev]);else if(a==="class")e.className=p[a];else e[a]=p[a]}k.flat().forEach(c=>e.append(c));return e};
+const fmt=t=>new Date(t).toLocaleDateString("bn-BD",{day:"numeric",month:"short"});
+const note=t=>el("p",{class:"mute",textContent:t});
+const fail=()=>alert("এই কাজের অনুমতি আপনার নেই।");
+const put=(p,o)=>db.doc(p).set(o).catch(fail),del=p=>db.doc(p).delete().catch(fail);
+const adm=(...x)=>admin?x:[];
+const clsName=id=>(D.classes.find(c=>c.id===id)||{}).name||"—";
+const opts=(a,sel)=>a.map(([v,l])=>el("option",{value:v,textContent:l,selected:v===sel}));
+const inCls=s=>!cur||s.cls===cur;
+const rest=s=>{const{id,...r}=s;return r};
+const item=(t,sub,path,...x)=>el("div",{class:"card row"},el("span",{},el("b",{textContent:t}),el("div",{class:"mute",textContent:sub||""})),el("span",{},x,admin&&path?el("button",{class:"sm",textContent:"✕",on:{click:()=>{del(path);if(path.startsWith("teachers/")){const t=D.teachers.find(x=>x.id===path.slice(9));if(t&&t.email)del("staff/"+t.email.toLowerCase())}}}}):""));
+const chips=()=>el("div",{class:"chips"},[["","সব ক্লাস"],...D.classes.map(c=>[c.id,c.name])].map(([v,l])=>el("button",{class:"chip"+(v===cur?" on":""),textContent:l,on:{click:()=>{cur=v;draw(true)}}})));
+function form(coll,fields,btn){
+ const ins=fields.map(([k,ph,t])=>Array.isArray(t)?el("select",{},opts(t,k==="cls"?cur:"")):el("input",{placeholder:ph,type:t||"text"}));
+ return el("div",{class:"card"},ins,el("button",{class:"btn",textContent:btn,on:{click:()=>{
+  const o={ts:Date.now()};fields.forEach((f,i)=>{const v=ins[i].value.trim();o[f[0]]=f[2]==="number"?+v:v});
+  if(!o[fields[0][0]]||(o.total!==undefined&&!(o.total>0)))return;
+  if("di" in o)o.di=+o.di;
+  put(coll+"/"+coll[0]+Date.now(),o);if(coll==="teachers"&&o.email)put("staff/"+o.email.toLowerCase(),{ts:o.ts});ins.forEach(i=>{if(i.tagName==="INPUT")i.value=""})}}}));
+}
+const clsOpts=()=>D.classes.map(c=>[c.id,c.name]);
+function nav(){$("#nav").replaceChildren(...TABS.map(([k,i,l])=>el("button",{class:k===tab?"on":"",on:{click:()=>{tab=k;open=null;nav();draw(true)}}},el("span",{textContent:i}),l)))}
+function draw(force){
+ const a=$("#app");
+ if(!force&&document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&a.contains(document.activeElement))return;
+ if(!db){a.replaceChildren(loginView());return}
+ a.replaceChildren(...({ntc:vNtc,cls:vCls,att:vAtt,exm:vExm,rep:vRep,tch:vTch,rtn:vRtn,hol:vHol}[tab])());
+}
+function vNtc(){return[...adm(form("notices",[["title","শিরোনাম"],["body","বিস্তারিত"]],"নোটিশ দিন")),...D.notices.map(n=>item("📢 "+n.title,fmt(n.ts)+" • "+n.body,"notices/"+n.id)),...(D.notices.length?[]:[note("এখনো কোনো নোটিশ নেই।")])]}
+function stuRow(s){
+ if(!admin)return item(s.name,clsName(s.cls)+(s.phone?" • "+s.phone:""));
+ return el("div",{class:"card"},el("div",{class:"row"},el("input",{value:s.name,on:{change:e=>put("students/"+s.id,{...rest(s),name:e.target.value.trim()||s.name})}}),el("button",{class:"sm",textContent:"✕",on:{click:()=>del("students/"+s.id)}})),
+  el("div",{class:"row",style:"margin-top:8px"},el("select",{on:{change:e=>put("students/"+s.id,{...rest(s),cls:e.target.value})}},opts([["","ক্লাস নেই"],...clsOpts()],s.cls||"")),el("input",{value:s.phone||"",placeholder:"ফোন",type:"tel",on:{change:e=>put("students/"+s.id,{...rest(s),phone:e.target.value.trim()})}})));
+}
+function vCls(){return[...adm(form("classes",[["name","নতুন ক্লাস (যেমন: নার্সারি)"]],"ক্লাস যোগ")),chips(),
+ ...adm(...(cur?[el("button",{class:"sm",style:"margin-bottom:10px",textContent:"এই ক্লাস মুছুন",on:{click:()=>{del("classes/"+cur);cur=""}}})]:[]),form("students",[["name","শিশুর নাম"],["phone","অভিভাবকের ফোন","tel"],["cls","",clsOpts()]],"ছাত্র যোগ")),
+ ...D.students.filter(inCls).map(stuRow),...(D.students.length?[]:[note("ক্লাস যোগ করে ছাত্রছাত্রী যোগ করুন।")])]}
+function vAtt(){
+ const st=D.students.filter(inCls),hol=D.holidays.find(h=>h.date===day);
+ const pc=st.filter(s=>AM[day+"_"+s.id]==="p").length;
+ return[chips(),el("input",{type:"date",value:day,on:{change:e=>{if(e.target.value){day=e.target.value;draw(true)}}}}),
+  ...(hol?[el("div",{class:"ban",textContent:"🎉 ছুটি: "+hol.name})]:[]),note("উপস্থিত: "+pc+" / "+st.length),
+  ...st.map(s=>{const id=day+"_"+s.id,v=AM[id],set=x=>v===x?del("att/"+id):put("att/"+id,{day,sid:s.id,v:x});
+   return el("div",{class:"card row"},el("b",{textContent:s.name}),el("span",{},el("button",{class:"sm "+(v==="p"?"p":""),textContent:"উপস্থিত",on:{click:()=>set("p")}})," ",el("button",{class:"sm "+(v==="a"?"a":""),textContent:"অনুপস্থিত",on:{click:()=>set("a")}})))})];
+}
+function vExm(){
+ const ex=D.exams.find(e=>e.id===open);
+ if(ex){const st=D.students.filter(s=>!ex.cls||s.cls===ex.cls);
+  const vals=st.map(s=>MM[ex.id+"_"+s.id]).filter(v=>v!==undefined);
+  return[el("button",{class:"sm",textContent:"← পেছনে",on:{click:()=>{open=null;draw(true)}}}),el("h3",{textContent:ex.name+(ex.subject?" – "+ex.subject:"")}),
+   note(clsName(ex.cls)+" • পূর্ণমান "+ex.total+" • গড় "+(vals.length?(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1):"—")+" • সর্বোচ্চ "+(vals.length?Math.max(...vals):"—")),
+   ...st.map(s=>{const id=ex.id+"_"+s.id;return el("div",{class:"card row"},el("b",{textContent:s.name}),el("input",{class:"n",type:"number",inputMode:"decimal",min:0,max:ex.total,value:MM[id]??"",on:{change:e=>{const v=e.target.value;if(v===""){del("marks/"+id);return}const n=Math.min(Math.max(+v,0),ex.total);e.target.value=n;put("marks/"+id,{exam:ex.id,sid:s.id,v:n})}}}))}),
+   ...(st.length?[]:[note("এই ক্লাসে কোনো ছাত্রছাত্রী নেই।")])];}
+ return[chips(),...adm(form("exams",[["name","পরীক্ষার নাম"],["subject","বিষয় (যেমন: বাংলা)"],["total","পূর্ণমান","number"],["cls","",[["","সব ক্লাস"],...clsOpts()]]],"পরীক্ষা যোগ")),
+  ...D.exams.filter(e=>!cur||e.cls===cur).map(e=>item(e.name,(e.subject||"")+" • "+clsName(e.cls)+" • পূর্ণমান "+e.total,"exams/"+e.id,el("button",{class:"sm",textContent:"নম্বর",on:{click:()=>{open=e.id;draw(true)}}})," ")),
+  ...(D.exams.length?[]:[note("অ্যাডমিন পরীক্ষা যোগ করলে এখানে দেখা যাবে।")])];
+}
+function vRep(){
+ const st=D.students.filter(inCls);
+ if(!st.find(s=>s.id===rid))rid=st[0]?st[0].id:"";
+ const s=D.students.find(x=>x.id===rid),out=[chips(),el("h3",{textContent:"📝 শিশুর ফলাফল"}),el("select",{on:{change:e=>{rid=e.target.value;draw(true)}}},opts(st.map(x=>[x.id,x.name]),rid))];
+ if(s){let got=0,tot=0;
+  D.exams.filter(e=>!e.cls||e.cls===s.cls).forEach(e=>{const v=MM[e.id+"_"+s.id];if(v!==undefined){got+=v;tot+=e.total}out.push(item(e.name+(e.subject?" – "+e.subject:""),"পূর্ণমান "+e.total,"",el("b",{textContent:v===undefined?"—":v})))});
+  out.push(el("div",{class:"ban",textContent:"মোট "+got+" / "+tot+(tot?" ("+(got/tot*100).toFixed(0)+"%)":"")}));}
+ const t={};D.att.forEach(a=>{if(a.day.startsWith(month)){const x=t[a.sid]||(t[a.sid]={p:0,a:0});x[a.v]++}});
+ out.push(el("h3",{textContent:"✅ মাসিক হাজিরা"}),el("input",{type:"month",value:month,on:{change:e=>{if(e.target.value){month=e.target.value;draw(true)}}}}));
+ st.forEach(x=>{const y=t[x.id]||{p:0,a:0};out.push(item(x.name,"উপস্থিত "+y.p+" • অনুপস্থিত "+y.a))});
+ return out;
+}
+function vTch(){return[...adm(form("teachers",[["name","শিক্ষকের নাম"],["email","লগইন ইমেইল","email"],["phone","ফোন","tel"],["subject","বিষয়/দায়িত্ব"]],"শিক্ষক যোগ")),...D.teachers.map(t=>item("👩‍🏫 "+t.name,(t.subject||"")+(t.email?" • "+t.email:"")+(t.phone?" • "+t.phone:""),"teachers/"+t.id)),...(D.teachers.length?[]:[note("এখনো কোনো শিক্ষক নেই।")])]}
+function vRtn(){
+ const out=[chips(),...adm(form("routine",[["cls","",clsOpts()],["di","",DAYS.map((d,i)=>[String(i),d])],["time","সময় (যেমন: ৯:০০-৯:৪৫)"],["subject","বিষয়"],["teacher","",[["","শিক্ষক"],...D.teachers.map(t=>[t.name,t.name])]]],"রুটিনে যোগ"))];
+ DAYS.forEach((d,i)=>{const r=D.routine.filter(x=>x.di===i&&(!cur||x.cls===cur));if(r.length){out.push(el("h3",{textContent:d+"বার"}));r.forEach(x=>out.push(item((x.time||"")+" • "+x.subject,clsName(x.cls)+(x.teacher?" • "+x.teacher:""),"routine/"+x.id)))}});
+ if(!D.routine.length)out.push(note("এখনো রুটিন দেওয়া হয়নি।"));return out;
+}
+function vHol(){return[...adm(form("holidays",[["date","","date"],["name","ছুটির নাম"]],"ছুটি যোগ")),...D.holidays.map(h=>item("🎉 "+h.name,new Date(h.date).toLocaleDateString("bn-BD",{day:"numeric",month:"long",year:"numeric"}),"holidays/"+h.id)),...(D.holidays.length?[]:[note("এখনো কোনো ছুটি নেই।")])]}
+function derive(){AM={};D.att.forEach(a=>AM[a.id]=a.v);MM={};D.marks.forEach(m=>MM[m.id]=m.v)}
+function loginView(){
+ const em=el("input",{type:"email",placeholder:"ইমেইল"}),pw=el("input",{type:"password",placeholder:"পাসওয়ার্ড"}),msg=el("div",{class:"mute"});
+ const go=()=>signInWithEmailAndPassword(auth,em.value.trim(),pw.value).catch(()=>{msg.textContent="ইমেইল বা পাসওয়ার্ড ভুল।"});
+ return el("div",{class:"card"},el("h3",{textContent:"🔐 লগইন করুন"}),em,pw,el("button",{class:"btn",textContent:"লগইন",on:{click:go}}),msg);
+}
+const shim={
+ doc:p=>({set:o=>setDoc(doc(fdb,p),o),delete:()=>deleteDoc(doc(fdb,p))})
+};
+let subs=[];
+nav();
+$("#role").addEventListener("click",()=>{if(db)signOut(auth)});
+onAuthStateChanged(auth,u=>{
+ subs.forEach(f=>f());subs=[];
+ Object.keys(D).forEach(k=>D[k]=[]);derive();
+ if(!u){db=null;admin=false;$("#role").textContent="";draw(true);return}
+ admin=u.email.toLowerCase()===ADMIN_EMAIL.toLowerCase();
+ db=shim;
+ $("#role").textContent=(admin?"অ্যাডমিন":"শিক্ষক")+" • বের হন";
+ Object.keys(D).forEach(c=>subs.push(onSnapshot(collection(fdb,c),sn=>{D[c]=sn.docs.map(d=>({id:d.id,...d.data()})).sort(SORT[c]);derive();draw()},e=>console.error(c,e))));
+ draw(true);
+});
+</script>
+</body>
+</html>
