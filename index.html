@@ -35,19 +35,16 @@ input,textarea,select{width:100%;padding:10px;border-radius:10px;border:1px soli
 <main id="app">লোড হচ্ছে…</main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,sendPasswordResetEmail,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {getFirestore,doc,collection,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-// ====== এখানে আপনার Firebase তথ্য বসান (গাইডের ধাপ ৬) ======
 const firebaseConfig={
-  apiKey:"আপনার-apiKey",
-  authDomain:"আপনার-প্রজেক্ট.firebaseapp.com",
-  projectId:"আপনার-প্রজেক্ট",
-  appId:"আপনার-appId"
+  apiKey:"AIzaSyCBDZPr_bmTH9-GVkgLrZmS2hqSgqC8Zq4",
+  authDomain:"sunrise-academy-cd7a7.firebaseapp.com",
+  projectId:"sunrise-academy-cd7a7",
+  appId:"1:921808627430:web:e776c2afa2fb23de773d27"
 };
-// অ্যাডমিনের ইমেইল (firestore.rules ফাইলেও একই ইমেইল দিতে হবে)
-const ADMIN_EMAIL="admin@example.com";
-// =============================================================
+const ADMIN_EMAIL="si369405@gmail.com";
 const app=initializeApp(firebaseConfig),auth=getAuth(app),fdb=getFirestore(app);
 const TABS=[["ntc","📢","নোটিশ"],["cls","🏫","ক্লাস"],["att","✅","হাজিরা"],["exm","📝","পরীক্ষা"],["rep","📊","রিপোর্ট"],["tch","👩‍🏫","শিক্ষক"],["rtn","🕒","রুটিন"],["hol","🎉","ছুটি"]];
 const DAYS=["শনি","রবি","সোম","মঙ্গল","বুধ","বৃহস্পতি","শুক্র"];
@@ -134,9 +131,10 @@ function vRtn(){
 function vHol(){return[...adm(form("holidays",[["date","","date"],["name","ছুটির নাম"]],"ছুটি যোগ")),...D.holidays.map(h=>item("🎉 "+h.name,new Date(h.date).toLocaleDateString("bn-BD",{day:"numeric",month:"long",year:"numeric"}),"holidays/"+h.id)),...(D.holidays.length?[]:[note("এখনো কোনো ছুটি নেই।")])]}
 function derive(){AM={};D.att.forEach(a=>AM[a.id]=a.v);MM={};D.marks.forEach(m=>MM[m.id]=m.v)}
 function loginView(){
- const em=el("input",{type:"email",placeholder:"ইমেইল"}),pw=el("input",{type:"password",placeholder:"পাসওয়ার্ড"}),msg=el("div",{class:"mute"});
- const go=()=>signInWithEmailAndPassword(auth,em.value.trim(),pw.value).catch(()=>{msg.textContent="ইমেইল বা পাসওয়ার্ড ভুল।"});
- return el("div",{class:"card"},el("h3",{textContent:"🔐 লগইন করুন"}),em,pw,el("button",{class:"btn",textContent:"লগইন",on:{click:go}}),msg);
+ const em=el("input",{type:"email",placeholder:"ইমেইল",autocapitalize:"off"}),pw=el("input",{type:"password",placeholder:"পাসওয়ার্ড",autocapitalize:"off",autocomplete:"current-password"}),msg=el("div",{class:"mute"});
+ const go=()=>signInWithEmailAndPassword(auth,em.value.trim(),pw.value).catch(e=>{const c=e.code||"";msg.textContent=(c==="auth/invalid-credential"||c==="auth/wrong-password"||c==="auth/user-not-found")?"ইমেইল বা পাসওয়ার্ড ভুল। ("+c+")":"সমস্যা: "+c});
+ const reset=()=>{const m=em.value.trim();if(!m){msg.textContent="আগে ওপরের ঘরে আপনার ইমেইল লিখুন।";return}sendPasswordResetEmail(auth,m).then(()=>{msg.textContent="পাসওয়ার্ড বদলানোর লিংক ইমেইলে পাঠানো হয়েছে। ইনবক্স ও স্প্যাম দেখুন।"}).catch(e=>{msg.textContent="সমস্যা: "+(e.code||"")})};
+ return el("div",{class:"card"},el("h3",{textContent:"🔐 লগইন করুন"}),em,pw,el("label",{class:"mute",style:"display:block;margin-bottom:10px"},el("input",{type:"checkbox",style:"width:auto;margin:0 6px 0 0",on:{change:e=>{pw.type=e.target.checked?"text":"password"}}}),"পাসওয়ার্ড দেখান"),el("button",{class:"btn",textContent:"লগইন",on:{click:go}}),el("div",{style:"margin-top:10px"},el("button",{class:"sm",textContent:"পাসওয়ার্ড ভুলে গেছেন?",on:{click:reset}})),msg);
 }
 const shim={
  doc:p=>({set:o=>setDoc(doc(fdb,p),o),delete:()=>deleteDoc(doc(fdb,p))})
